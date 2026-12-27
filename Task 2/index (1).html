@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Task Manager | Debraj Hore Choudhury</title>
+<style>
+:root{--bg:#eef3f1;--card:#fff;--ink:#142b27;--muted:#51655f;--line:#cbd9d4;--accent:#0b6e5b;--on:#fff;--late:#b42318}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1b18;--card:#172824;--ink:#e8f4f0;--muted:#a5bdb6;--line:#2d453f;--accent:#5fd0b5;--on:#0e1b18;--late:#ff9b90;color-scheme:dark}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font:1rem/1.5 system-ui,sans-serif}
+main{max-width:42rem;margin:auto;padding:2rem 1rem}
+h1{font-size:2rem}
+.muted,small{color:var(--muted)}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.5rem .7rem}
+button{cursor:pointer}
+form,.tools{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0}
+#title,#search{flex:1 1 14rem}
+.primary,[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on)}
+ul{list-style:none}
+li{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.75rem;margin-bottom:.5rem;transition:opacity .35s,transform .35s}
+li input{width:1.3rem;height:1.3rem;accent-color:var(--accent)}
+.info{flex:1 1 12rem;overflow-wrap:anywhere}
+.info b{display:block;font-weight:600}
+.done{opacity:.6}
+.done b{text-decoration:line-through}
+.pop{transform:scale(1.03)}
+.late{color:var(--late)}
+.drag{opacity:.35}
+li button{padding:.25rem .6rem}
+#toast{margin-top:1rem}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){li{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Task manager</h1>
+  <p class="muted" id="count"></p>
+  <form id="form">
+    <input id="title" placeholder="What needs doing?" aria-label="Task" maxlength="200" required>
+    <select id="category" aria-label="Category"><option>Work</option><option>Personal</option><option>Study</option></select>
+    <input id="due" type="date" aria-label="Due date">
+    <button class="primary" id="save">Add task</button>
+    <button type="button" id="cancel" hidden>Cancel</button>
+  </form>
+  <div class="tools">
+    <input id="search" type="search" placeholder="Search tasks" aria-label="Search tasks">
+    <select id="catFilter" aria-label="Filter by category"><option value="">All categories</option><option>Work</option><option>Personal</option><option>Study</option></select>
+  </div>
+  <div class="tools" id="status">
+    <button data-s="all" aria-pressed="true">All</button>
+    <button data-s="active" aria-pressed="false">Active</button>
+    <button data-s="completed" aria-pressed="false">Completed</button>
+  </div>
+  <ul id="list"></ul>
+  <p class="muted" id="empty"></p>
+  <p id="toast" role="status" hidden>Task deleted. <button id="undo">Undo</button></p>
+</main>
+<script>
+const KEY = "tasks";
+const $ = id => document.getElementById(id);
+let tasks = loadFromLocalStorage();
+let status = "all", editing = null, removed = null, dragged = null;
+
+function loadFromLocalStorage() {
+  try {
+    const data = JSON.parse(localStorage.getItem(KEY));
+    return Array.isArray(data) ? data : [];
+  } catch { return []; }
+}
+function saveToLocalStorage() {
+  try { localStorage.setItem(KEY, JSON.stringify(tasks)); }
+  catch { $("count").textContent = "Your browser is blocking storage, so changes won’t be saved."; }
+}
+function commit() { saveToLocalStorage(); render(); }
+
+function el(tag, props = {}) { return Object.assign(document.createElement(tag), props); }
+function button(text, label, action) {
+  const b = el("button", {type:"button", textContent:text, onclick:action});
+  b.setAttribute("aria-label", label);
+  return b;
+}
+function move(from, to) {
+  const a = tasks.findIndex(t => t.id === from), b = tasks.findIndex(t => t.id === to);
+  if (a < 0 || b < 0 || a === b) return;
+  const [item] = tasks.splice(a, 1);
+  tasks.splice(b, 0, item);
+  commit();
+}
+
+function render() {
+  const q = $("search").value.trim().toLowerCase(), cat = $("catFilter").value;
+  const shown = tasks.filter(t =>
+    (status === "all" || t.done === (status === "completed")) &&
+    (!cat || t.category === cat) &&
+    t.title.toLowerCase().includes(q));
+  const now = new Date();
+  const today = new Date(now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+
+  $("list").replaceChildren(...shown.map((t, i) => {
+    const li = el("li", {draggable:true, className:t.done ? "done" : ""});
+    const check = el("input", {type:"checkbox", checked:t.done});
+    check.setAttribute("aria-label", "Mark complete: " + t.title);
+    check.onchange = () => {
+      t.done = check.checked;
+      saveToLocalStorage();
+      li.classList.toggle("done", t.done);
+      li.classList.add("pop");
+      setTimeout(render, 350);
+    };
+    const info = el("div", {className:"info"});
+    const late = t.due && t.due < today && !t.done;
+    const meta = el("small", {
+      textContent: t.category + (t.due ? ", due " + t.due : "") + (late ? " (overdue)" : ""),
+      className: late ? "late" : ""
+    });
+    info.append(el("b", {textContent:t.title}), meta);
+    li.append(check, info,
+      button("↑", "Move up", () => i > 0 && move(t.id, shown[i - 1].id)),
+      button("↓", "Move down", () => i < shown.length - 1 && move(t.id, shown[i + 1].id)),
+      button("Edit", "Edit " + t.title, () => {
+        editing = t.id;
+        $("title").value = t.title;
+        $("category").value = t.category;
+        $("due").value = t.due;
+        $("save").textContent = "Save changes";
+        $("cancel").hidden = false;
+        $("title").focus();
+      }),
+      button("Delete", "Delete " + t.title, () => {
+        const index = tasks.indexOf(t);
+        removed = {task:t, index};
+        tasks.splice(index, 1);
+        if (editing === t.id) resetForm();
+        $("toast").hidden = false;
+        commit();
+      }));
+    li.ondragstart = e => { dragged = t.id; e.dataTransfer.setData("text/plain", t.id); li.classList.add("drag"); };
+    li.ondragend = () => li.classList.remove("drag");
+    li.ondragover = e => e.preventDefault();
+    li.ondrop = e => { e.preventDefault(); move(dragged, t.id); };
+    return li;
+  }));
+
+  const left = tasks.filter(t => !t.done).length;
+  $("count").textContent = left + (left === 1 ? " task" : " tasks") + " left to do";
+  $("empty").textContent = shown.length ? "" : tasks.length ? "No tasks match these filters." : "Add your first task using the box above.";
+}
+
+function resetForm() {
+  editing = null;
+  $("form").reset();
+  $("save").textContent = "Add task";
+  $("cancel").hidden = true;
+}
+
+$("form").onsubmit = e => {
+  e.preventDefault();
+  const title = $("title").value.trim();
+  if (!title) return;
+  const fields = {title, category:$("category").value, due:$("due").value};
+  const existing = tasks.find(t => t.id === editing);
+  if (existing) Object.assign(existing, fields);
+  else tasks.push({id:Date.now().toString(36) + Math.random().toString(36).slice(2), done:false, ...fields});
+  resetForm();
+  commit();
+};
+$("cancel").onclick = resetForm;
+$("undo").onclick = () => {
+  if (removed) tasks.splice(removed.index, 0, removed.task);
+  removed = null;
+  $("toast").hidden = true;
+  commit();
+};
+$("search").oninput = $("catFilter").onchange = render;
+$("status").onclick = e => {
+  if (!e.target.dataset.s) return;
+  status = e.target.dataset.s;
+  [...$("status").children].forEach(b => b.setAttribute("aria-pressed", b === e.target));
+  render();
+};
+render();
+</script>
+</body>
+</html>
