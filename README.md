@@ -1,12 +1,13 @@
-# DATHEON Internship — Three Completed Projects
+# DATHEON Internship — Four Completed Projects
 
-This repository contains three independent browser-based projects prepared against the DATHEON Full Stack Web Development Internship task pack.
+This repository contains four independent browser-based projects prepared against the DATHEON Full Stack Web Development Internship task pack.
 
 ## Project structure
 
 - `Task-1-Portfolio/` — Personal developer portfolio with responsive layout, smooth in-page navigation, project showcase and persistent dark/light theme toggle.
 - `Task-2-Task-Manager/` — Task CRUD application with categories, due dates, completion status, filters and `localStorage` persistence.
 - `Task-3-Weather-App/` — City-search weather dashboard with current telemetry, weather icons, loading/error states and five-day forecast using the Open-Meteo geocoding and forecast APIs.
+- `Task-4-E Commerce Product Catalog & Interactive Shopping Cart/` — Manage complex component state, quantity math, and slide-out checkout drawers
 
 ## Run locally
 
